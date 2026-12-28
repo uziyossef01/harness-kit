@@ -25,14 +25,11 @@ It merges into your existing `.claude/settings.json` and tests the guard without
 
 ## Three layers, weakest to strongest
 
-```mermaid
-flowchart LR
-    A[AI agent] --> B["1. Hooks<br/>guard.sh + verify.sh"]
-    B --> C["2. CI<br/>same verify.sh, required"]
-    C --> D["3. Cloud permissions<br/>read-only role"]
-```
-
-The kit installs layer 1. Add the other two yourself:
+| Layer | What it does | Setup |
+| --- | --- | --- |
+| 1. Hooks | Block destructive commands and send unfinished work back | This kit |
+| 2. CI | Runs the same `verify.sh`, so broken work can't merge | One line, below |
+| 3. Cloud permissions | Without delete permission, the agent's credentials can't delete | Read-only role, below |
 
 **CI.** Add this after your usual setup steps (dependencies, `terraform init`), then mark the job as required in branch protection:
 
