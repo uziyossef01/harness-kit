@@ -2,8 +2,8 @@
 
 **The agent writes and checks the change. You approve and apply it.**
 
-[![Linux](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml)
-[![macOS](https://github.com/uziyossef01/harness-kit/actions/workflows/macos.yml/badge.svg?branch=main)](https://github.com/uziyossef01/harness-kit/actions/workflows/macos.yml)
+[![Tests](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml/badge.svg?branch=main&event=push)](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml)
+[![Tested on Linux and macOS](https://img.shields.io/badge/tested%20on-Linux%20%7C%20macOS-informational.svg)](https://github.com/uziyossef01/harness-kit/actions)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 <img src="assets/demo.png" width="760" alt="Example session. The agent runs terraform destroy and guard.sh blocks it. The agent says it is done and verify.sh reports a failing test. The agent fixes it, and you review the PR and run terraform apply.">
@@ -103,7 +103,7 @@ jobs:
 ## Good to know
 
 - The guard reads command text, so it can block a harmless command that only mentions `terraform destroy`, such as a commit message.
-- Every push runs the [test suite](tests/test.sh) on Linux and macOS with real Terraform. To run it yourself: `bash tests/test.sh`.
+- The [test suite](tests/test.sh) uses real Terraform. It runs on Linux for every push, and on macOS when the installer or the tests change. To run it yourself: `bash tests/test.sh`.
 - To uninstall, delete `guard.sh` and `verify.sh` from `.claude/hooks/` and their entries from `.claude/settings.json`.
 
 The [2-page guide](harness-engineering-guide.pdf) explains the reasoning and lists the sources. Licensed under [MIT](LICENSE).
