@@ -1,21 +1,29 @@
 # Harness Kit for Claude Code
 
-[![test](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml/badge.svg)](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml)
-
 **The agent writes and checks the change. You approve and apply it.**
+
+[![test](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml/badge.svg)](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Linux and macOS](https://img.shields.io/badge/runs%20on-Linux%20%7C%20macOS-lightgrey.svg)
+
+<img src="assets/demo.png" width="760" alt="Example session. The agent runs terraform destroy and guard.sh blocks it. The agent says it is done and verify.sh reports a failing test. The agent fixes it, and you review the PR and run terraform apply.">
 
 A line in `CLAUDE.md` is a polite request. This kit adds two real checks to Claude Code:
 
 - **`guard.sh`** blocks destructive commands, such as `terraform destroy`, before they run.
 - **`verify.sh`** sends the agent back to work when it says "done" but your tests or Terraform plan fail.
 
-## Install (once per repo)
+## Install
 
-You need `git`, `jq` and [Claude Code](https://code.claude.com/docs).
+You need `git`, `jq` and [Claude Code](https://code.claude.com/docs). Do this once per repo, from the root of the repo you want to protect:
 
-1. Download [`install.sh`](install.sh) and read it.
-2. From the root of the repo you want to protect, run `bash install.sh`. Every line should say `ok`.
-3. Commit `.claude/` and restart Claude Code.
+```bash
+curl -fsSL https://raw.githubusercontent.com/uziyossef01/harness-kit/main/install.sh -o /tmp/harness-install.sh
+less /tmp/harness-install.sh    # read it first, press q to close
+bash /tmp/harness-install.sh
+```
+
+Every line should say `ok`. Then commit `.claude/` and restart Claude Code.
 
 That's it. Both checks now run by themselves. Your existing `.claude/settings.json` is kept and merged.
 
