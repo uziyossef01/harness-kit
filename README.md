@@ -2,9 +2,9 @@
 
 **The agent writes and checks the change. You approve and apply it.**
 
-[![test](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml/badge.svg)](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml)
+[![Linux](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml/badge.svg)](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml)
+[![macOS](https://github.com/uziyossef01/harness-kit/actions/workflows/macos.yml/badge.svg)](https://github.com/uziyossef01/harness-kit/actions/workflows/macos.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Linux and macOS](https://img.shields.io/badge/runs%20on-Linux%20%7C%20macOS-lightgrey.svg)
 
 <img src="assets/demo.png" width="760" alt="Example session. The agent runs terraform destroy and guard.sh blocks it. The agent says it is done and verify.sh reports a failing test. The agent fixes it, and you review the PR and run terraform apply.">
 
