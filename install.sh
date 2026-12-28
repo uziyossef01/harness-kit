@@ -74,7 +74,7 @@ for d in $TF_ROOTS; do
   check "terraform plan ($d)"     "$TF" -chdir="$d" plan -no-color -input=false -lock=false -out="$plan"
   n=$("$TF" -chdir="$d" show -json "$plan" | jq '[.resource_changes[]?
       | select(.change.actions | index("delete"))] | length') || fail "cannot read the plan ($d)"
-  [ "$n" -eq 0 ] || [ "${ALLOW_DESTROY:-}" = 1 ] ||
+  [ "$n" -eq 0 ] || [[ "${ALLOW_DESTROY:-}" =~ ^(1|true)$ ]] ||
     fail "The plan in $d deletes or replaces $n resource(s). Change the code, or ask a human."
 done
 if [ -f package.json ]; then

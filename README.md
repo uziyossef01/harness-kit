@@ -18,7 +18,8 @@ A line in `CLAUDE.md` is a polite request. This kit adds two real checks to Clau
 You need `git`, `jq` and [Claude Code](https://code.claude.com/docs). Do this once per repo, from the root of the repo you want to protect:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/uziyossef01/harness-kit/main/install.sh -o /tmp/harness-install.sh
+curl -fsSL -o /tmp/harness-install.sh \
+  https://raw.githubusercontent.com/uziyossef01/harness-kit/main/install.sh
 less /tmp/harness-install.sh    # read it first, press q to close
 bash /tmp/harness-install.sh
 ```
@@ -48,7 +49,7 @@ The block covers only commands the agent runs. Your terminal and your pipeline w
 | `kubectl delete`, `kubectl drain`, `helm uninstall` | npm: `lint`, `typecheck`, `test`, if defined |
 | Delete commands in the AWS, Azure and GCP CLIs | Go: `go test ./...` |
 | `git push --force` | Python: `pytest` |
-| Edits to the hooks and to Claude Code settings | |
+| Edits to the hooks and to Claude Code settings | Your own commands, [see below](#common-changes) |
 
 **Not blocked:** `kubectl apply` and `helm upgrade`. Claude Code's normal permission prompts still cover those.
 
@@ -79,7 +80,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     env:
-      ALLOW_DESTROY: ${{ contains(github.event.pull_request.labels.*.name, 'allow-destroy') && '1' || '' }}
+      ALLOW_DESTROY: ${{ contains(github.event.pull_request.labels.*.name, 'allow-destroy') }}
     steps:
       - uses: actions/checkout@v7
       - uses: hashicorp/setup-terraform@v4
