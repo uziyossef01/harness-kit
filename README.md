@@ -15,14 +15,22 @@ A line in `CLAUDE.md` is a polite request. This kit adds two real checks to Clau
 
 ## Install
 
-You need `git`, `jq` and [Claude Code](https://code.claude.com/docs). Do this once per repo, from the root of the repo you want to protect:
+You need `git`, `jq` and [Claude Code](https://code.claude.com/docs). Run this once, inside the repo you want to protect:
 
 ```bash
-curl -fsSL -o /tmp/harness-install.sh \
-  https://raw.githubusercontent.com/uziyossef01/harness-kit/main/install.sh
-less /tmp/harness-install.sh    # read it first, press q to close
-bash /tmp/harness-install.sh
+curl -fsSL https://raw.githubusercontent.com/uziyossef01/harness-kit/main/install.sh | bash
 ```
+
+<details>
+<summary>Prefer to read the script before running it?</summary>
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/uziyossef01/harness-kit/main/install.sh
+less install.sh    # press q to close
+bash install.sh && rm install.sh
+```
+
+</details>
 
 Every line should say `ok`. Then commit `.claude/` and restart Claude Code.
 

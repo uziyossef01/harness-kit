@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Harness kit for Claude Code. Run once from the root of your git repo:
+# Harness kit for Claude Code. Run once inside the git repo you want to protect:
 #   bash install.sh
 # Adds .claude/hooks/guard.sh, .claude/hooks/verify.sh and .claude/settings.json,
 # then tests them. Safe to run again. Existing files are kept as *.bak.
 set -euo pipefail
+main() {   # a download that is cut off runs nothing
 command -v jq >/dev/null || { echo "Install jq first (brew install jq / apt install jq)"; exit 1; }
 root=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "Run this inside a git repo"; exit 1; }
 cd "$root"; mkdir -p .claude/hooks
@@ -164,3 +165,5 @@ t 0 'terraform plan'                    allowed
 t 0 'kubectl get pods'                  allowed
 [ $bad = 0 ] || { echo "Guard test failed. Do not rely on it."; exit 1; }
 echo "Installed. Commit .claude/, then restart Claude Code in this repo."
+}
+main
