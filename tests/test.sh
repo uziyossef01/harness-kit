@@ -103,6 +103,8 @@ if TF=$(command -v terraform || command -v tofu); then
   hook start >/dev/null
   db 'resource "terraform_data" "db" {\n  input = "b"\n}\n'; is "in-place change passes" 0 "$(hook)"
   db ''; is "plan that deletes: caught" 2 "$(hook)"; is "message" 1 "$(grep -c 'deletes or replaces 1' "$tmp/out")"
+  is "ALLOW_DESTROY=false (CI, no label): caught" 2 "$(ALLOW_DESTROY=false hook)"
+  is "ALLOW_DESTROY=true (CI, label): passes" 0 "$(CI=true ALLOW_DESTROY=true .claude/hooks/verify.sh >/dev/null 2>&1 </dev/null; echo $?)"
   is "ALLOW_DESTROY=1" 0 "$(ALLOW_DESTROY=1 hook)"
   db '\nvariable "v" {}\n'; is "plan that fails: caught" 2 "$(hook)"
   is "NO_PLAN=1 still validates" 0 "$(NO_PLAN=1 hook)"
