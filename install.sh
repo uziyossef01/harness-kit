@@ -41,21 +41,38 @@ fail()  { printf '%s\n' "$1" | tail -n 60 >&2; exit 2; }
 check() { local name=$1 out; shift; ran=1
           out=$("$@" 2>&1 </dev/null) || fail "$name failed: $out"; }
 
-# Nothing changed locally (for example, Claude only answered a question): skip.
-if [ -z "${CI:-}" ] && [ -z "$(git status --porcelain 2>&1)" ] &&
-   [ "$(git rev-list --count '@{u}..HEAD' 2>/dev/null)" = 0 ]; then exit 0; fi
+# Skip when the repo is exactly as it was when the session started or last passed.
+# "verify.sh start" (SessionStart hook) records the starting point.
+state() { { git rev-parse HEAD; git ls-files -s; git diff --no-ext-diff
+            git ls-files -o --exclude-standard
+            git -c core.quotePath=false ls-files -o --exclude-standard | git hash-object --stdin-paths
+          } 2>/dev/null | git hash-object --stdin; }
+seen=""; now=""
+if [ -z "${CI:-}" ] && [ ! -t 0 ]; then
+  id=$(jq -r '.session_id // ""' 2>/dev/null)
+  if [ -n "$id" ] && dir=$(git rev-parse --absolute-git-dir 2>/dev/null)/harness && mkdir -p "$dir"; then
+    seen=$dir/$id; now=$(state)
+    if [ "${1:-}" = start ]; then [ -f "$seen" ] || echo "$now" > "$seen"; fi
+    if grep -qxF "$now" "$seen" 2>/dev/null; then exit 0; fi
+  fi
+fi
+[ "${1:-}" != start ] || exit 0
 export CI=1      # stops test runners from entering watch mode
 
 if [ -z "$TF_ROOTS" ]; then
   TF_ROOTS=$(grep -rlE --include='*.tf' --exclude-dir=.terraform \
-    '^[[:space:]]*(backend[[:space:]]+"|cloud[[:space:]]*\{)' . | sed "s|/[^/]*\$||" | sort -u)
+    '^[[:space:]]*(backend[[:space:]]+"|cloud[[:space:]]*\{)' . | sed 's|/[^/]*$||' | sort -u)
   [ -n "$TF_ROOTS" ] || ! compgen -G '*.tf' >/dev/null || TF_ROOTS=.
 fi
+if [ -n "$TF_ROOTS" ]; then
+  TF=$(command -v terraform || command -v tofu) || fail "Terraform is not installed. Ask a human."
+fi
 for d in $TF_ROOTS; do
-  check "terraform fmt ($d)"      terraform -chdir="$d" fmt -check -recursive
-  check "terraform validate ($d)" terraform -chdir="$d" validate -no-color
-  check "terraform plan ($d)"     terraform -chdir="$d" plan -no-color -input=false -lock=false -out="$plan"
-  n=$(terraform -chdir="$d" show -json "$plan" | jq '[.resource_changes[]?
+  check "terraform fmt ($d)"      "$TF" -chdir="$d" fmt -check -recursive
+  check "terraform validate ($d)" "$TF" -chdir="$d" validate -no-color
+  [ "${NO_PLAN:-}" != 1 ] || continue
+  check "terraform plan ($d)"     "$TF" -chdir="$d" plan -no-color -input=false -lock=false -out="$plan"
+  n=$("$TF" -chdir="$d" show -json "$plan" | jq '[.resource_changes[]?
       | select(.change.actions | index("delete"))] | length') || fail "cannot read the plan ($d)"
   [ "$n" -eq 0 ] || [ "${ALLOW_DESTROY:-}" = 1 ] ||
     fail "The plan in $d deletes or replaces $n resource(s). Change the code, or ask a human."
@@ -70,6 +87,7 @@ if [ -f pyproject.toml ] || [ -f pytest.ini ]; then
   [ -z "$(git ls-files -co --exclude-standard '*test_*.py' '*_test.py')" ] || check "pytest" python3 -m pytest -q
 fi
 [ "$ran" = 1 ] || { echo "verify.sh found nothing to check. Add your test command to it." >&2; exit 1; }
+[ -z "$seen" ] || echo "$now" >> "$seen"
 VERIFY
 
 cat > $C.new <<'JSON'
@@ -83,25 +101,50 @@ cat > $C.new <<'JSON'
     ]
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/verify.sh start"
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
-      { "matcher": "Bash", "hooks": [ {
-        "type": "command", "onFailure": "block",
-        "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/guard.sh" } ] }
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "onFailure": "block",
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/guard.sh"
+          }
+        ]
+      }
     ],
     "Stop": [
-      { "hooks": [ {
-        "type": "command", "timeout": 600,
-        "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/verify.sh" } ] }
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 600,
+            "command": "\"${CLAUDE_PROJECT_DIR}\"/.claude/hooks/verify.sh"
+          }
+        ]
+      }
     ]
   }
 }
 JSON
 [ -f $C ] || echo '{}' > $C
 # Merge into existing settings: your own rules and hooks stay.
-jq --slurpfile f $C.new '$f[0] as $n |
+jq --slurpfile f $C.new '$f[0] as $n
+  | def ours: (.command // "") | test("\\.claude/hooks/(guard|verify)\\.sh");
   .permissions.deny = ((.permissions.deny // []) + $n.permissions.deny | unique)
-  | .hooks.PreToolUse = ((.hooks.PreToolUse // []) - $n.hooks.PreToolUse + $n.hooks.PreToolUse)
-  | .hooks.Stop = ((.hooks.Stop // []) - $n.hooks.Stop + $n.hooks.Stop)' $C > $C.tmp
+  | reduce ($n.hooks | keys[]) as $e (.; .hooks[$e] =
+      ([(.hooks[$e] // [])[] | .hooks |= map(select(ours | not)) | select(.hooks | length > 0)]
+       + $n.hooks[$e]))' $C > $C.tmp
 mv $C.tmp $C; rm $C.new
 chmod +x $H/guard.sh $H/verify.sh
 # Keep a .bak only for files that really changed.

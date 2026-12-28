@@ -1,60 +1,92 @@
 # Harness Kit for Claude Code
 
-**Stop your AI agent from breaking infrastructure or saying "done" on broken work.**
+[![test](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml/badge.svg)](https://github.com/uziyossef01/harness-kit/actions/workflows/test.yml)
 
-A line in `CLAUDE.md` is a polite request. This kit adds real checks: one hook blocks destructive commands before they run, and another sends the agent back to work while your tests or Terraform plan fail.
+**The agent writes and checks the change. You approve and apply it.**
 
-## Install
+A line in `CLAUDE.md` is a polite request. This kit adds two real checks to Claude Code:
 
-You need `git`, `jq` and [Claude Code](https://code.claude.com/docs). Download [`install.sh`](install.sh), read it, then run it from the root of your repo:
+- **`guard.sh`** blocks destructive commands, such as `terraform destroy`, before they run.
+- **`verify.sh`** sends the agent back to work when it says "done" but your tests or Terraform plan fail.
 
-```bash
-bash install.sh
-```
+## Install (once per repo)
 
-It merges into your existing `.claude/settings.json` and tests the guard without executing anything. Every line should say `ok`. Then commit `.claude/` and restart Claude Code.
+You need `git`, `jq` and [Claude Code](https://code.claude.com/docs).
 
-## What happens next
+1. Download [`install.sh`](install.sh) and read it.
+2. From the root of the repo you want to protect, run `bash install.sh`. Every line should say `ok`.
+3. Commit `.claude/` and restart Claude Code.
 
-| When the agent tries to | This happens |
+That's it. Both checks now run by themselves. Your existing `.claude/settings.json` is kept and merged.
+
+## Daily use
+
+1. **Ask as usual.** "Increase the staging database size and open a PR."
+2. **The agent works.** When it tries to finish, your checks run. If something fails, or the plan would delete a resource, it goes back and fixes it.
+3. **You review the PR**, including the plan.
+4. **You apply**, in your own terminal outside Claude Code or in your existing pipeline after merge:
+
+   ```bash
+   terraform apply    # read the plan, then type yes
+   ```
+
+The block covers only commands the agent runs. Your terminal and your pipeline work as before.
+
+## What is blocked and what is checked
+
+| Blocked for the agent | Checked before "done" |
 | --- | --- |
-| Destroy or apply | Blocked: `terraform`, `tofu`, `terragrunt`, `pulumi` and `cdk` apply and destroy, `kubectl delete`, `helm uninstall`, AWS, Azure and GCP deletes, `git push --force`. Also inside `bash -c "..."`. |
-| Say "done" | Runs what your repo has: Terraform fmt, validate and plan; npm lint, typecheck and test; Go tests; pytest. If something fails, or the plan deletes or replaces a resource, the agent gets the error and keeps working. |
-| Switch the guard off | Its edits to the hooks and settings are denied. |
-| Just answer a question | Nothing changed in the repo, so no checks run. |
+| `apply` and `destroy` in Terraform, OpenTofu, Terragrunt, Pulumi, CDK | Terraform or OpenTofu: `fmt`, `validate`, `plan` |
+| `kubectl delete`, `kubectl drain`, `helm uninstall` | npm: `lint`, `typecheck`, `test`, if defined |
+| Delete commands in the AWS, Azure and GCP CLIs | Go: `go test ./...` |
+| `git push --force` | Python: `pytest` |
+| Edits to the hooks and to Claude Code settings | |
 
-## Three layers, weakest to strongest
+**Not blocked:** `kubectl apply` and `helm upgrade`. Claude Code's normal permission prompts still cover those.
 
-| Layer | What it does | Setup |
-| --- | --- | --- |
-| 1. Hooks | Block destructive commands and send unfinished work back | This kit |
-| 2. CI | Runs the same `verify.sh`, so broken work can't merge | One line, below |
-| 3. Cloud permissions | Without delete permission, the agent's credentials can't delete | Read-only role, below |
+If nothing changed since the session started, no checks run, so asking a question stays fast.
 
-**CI.** Add this after your usual setup steps (dependencies, `terraform init`), then mark the job as required in branch protection:
+## Common changes
+
+| I want to | Do this |
+| --- | --- |
+| Allow a deletion I planned | Start with `ALLOW_DESTROY=1 claude`, and add the label `allow-destroy` to the PR if you use the CI workflow below. You still apply it yourself. |
+| Work without cloud credentials | Start with `NO_PLAN=1 claude`. `fmt` and `validate` still run. |
+| Add my own check | Put `check "name" your-command` next to the others in `.claude/hooks/verify.sh`. |
+| Choose Terraform folders | Set `TF_ROOTS` at the top of `verify.sh`. By default, it finds folders with a `backend` or `cloud` block. |
+| Let the agent apply to staging | Delete `apply\|` from the `terraform` line in `guard.sh`. Do this only if its credentials reach staging and nothing else. |
+
+## Two more steps for real protection
+
+Hooks are a seatbelt, not a wall. They can't see a deletion hidden in a script, a Makefile or an MCP tool, and Claude Code lets the agent finish after 8 blocks in a row. So add:
+
+**1. The same check in CI.** Then mark the job as required in branch protection, so broken work can't merge.
 
 ```yaml
-- run: .claude/hooks/verify.sh
+name: verify
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      ALLOW_DESTROY: ${{ contains(github.event.pull_request.labels.*.name, 'allow-destroy') && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false   # verify.sh needs Terraform's raw output
+      # Add your own setup here: read-only cloud login, terraform init, npm ci
+      - run: .claude/hooks/verify.sh
 ```
 
-**Permissions.** This is the real wall. Give the agent its own read-only credentials, never yours. It opens a PR with a plan, and a human applies it.
+**2. Read-only credentials for the agent.** This is the wall. Without delete permission, the agent's credentials can't delete anything, whatever it tries. On AWS, start from the managed `ReadOnlyAccess` policy and remove access to sensitive data. On Kubernetes, bind the built-in `view` role.
 
-## Customize
+## Good to know
 
-- **Add a check:** put `check "name" your-command` next to the others in `.claude/hooks/verify.sh`.
-- **Choose Terraform folders:** set `TF_ROOTS` at the top of `verify.sh`. By default it finds them for you.
-- **Allow an intended deletion in a plan:** a human starts the session with `ALLOW_DESTROY=1 claude`.
+- The guard reads command text, so it can block a harmless command that only mentions `terraform destroy`, such as a commit message.
+- Every push runs the [test suite](tests/test.sh) on Linux and macOS with real Terraform. To run it yourself: `bash tests/test.sh`.
+- To uninstall, delete `guard.sh` and `verify.sh` from `.claude/hooks/` and their entries from `.claude/settings.json`.
 
-## Limits
-
-- The guard reads command text. It can't see a deletion hidden in a script, a Makefile or an MCP tool, and it can block a harmless command that only mentions `terraform destroy`.
-- Claude Code ends the turn after 8 straight blocks, even if checks still fail. That is why the CI step matters.
-- Tested on Linux with Claude Code 2.1.358 and OpenTofu 1.10.6.
-
-## Uninstall
-
-Delete `guard.sh` and `verify.sh` from `.claude/hooks/`, and remove their entries from `.claude/settings.json`.
-
-## Read more
-
-The [2-page guide](harness-engineering-guide.pdf) covers the reasoning and the sources.
+The [2-page guide](harness-engineering-guide.pdf) explains the reasoning and lists the sources. Licensed under [MIT](LICENSE).
