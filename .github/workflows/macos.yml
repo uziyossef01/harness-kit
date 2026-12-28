@@ -1,5 +1,10 @@
 name: macOS
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    paths: [install.sh, "tests/**", .github/workflows/macos.yml]
+  pull_request:
+    paths: [install.sh, "tests/**", .github/workflows/macos.yml]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -7,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
