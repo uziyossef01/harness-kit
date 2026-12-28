@@ -78,6 +78,13 @@ bash "$kit/install.sh" >/dev/null; cp .claude/settings.json "$tmp/first"; bash "
 is "second run changes nothing" 0 "$(cmp -s .claude/settings.json "$tmp/first"; echo $?)"
 is "existing settings kept" '["x",true,"echo mine",2]' "$(jq -c '[.model,(.permissions.deny|index("Read(.env)")!=null),.hooks.Stop[0].hooks[0].command,(.hooks.Stop|length)]' .claude/settings.json)"
 
+git init -q "$tmp/pipe"; cd "$tmp/pipe" || exit 1
+is "works as curl | bash" 0 "$(cat "$kit/install.sh" | bash >/dev/null 2>&1; echo $?)"
+is "piped install is identical" 0 "$(diff -r .claude/hooks "$tmp/guard/.claude/hooks" >/dev/null; echo $?)"
+git init -q "$tmp/cut"; cd "$tmp/cut" || exit 1
+head -c 3000 "$kit/install.sh" | bash >/dev/null 2>&1
+is "cut-off download installs nothing" no "$([ -e .claude ] && echo yes || echo no)"
+
 echo "== verify"
 repo flow; echo '{"scripts":{"test":"bash t.sh"}}' > package.json; echo 'exit 0' > t.sh; save
 is "session start" 0 "$(hook start)"
